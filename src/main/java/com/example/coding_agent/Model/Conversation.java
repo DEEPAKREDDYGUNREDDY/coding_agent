@@ -34,6 +34,18 @@ public class Conversation {
     public List<Message> messages() {
         return List.copyOf(messages);
     }
+    /** Replace the whole history (used after tool calls add assistant + tool-result messages). */
+    public void replaceWith(List<Message> newHistory) {
+        messages.clear();
+        messages.addAll(newHistory);
+    }
+
+    /** Roll back to an earlier size (used when a turn fails half-way). */
+    public void truncate(int size) {
+        while (messages.size() > size) {
+            messages.remove(messages.size() - 1);
+        }
+    }
 
     public void record(ModelResponse response, BigDecimal cost) {
         totalInputTokens += response.inputTokens();

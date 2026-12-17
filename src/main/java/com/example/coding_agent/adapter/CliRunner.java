@@ -18,8 +18,21 @@ import java.util.Scanner;
 @Component
 public class CliRunner implements CommandLineRunner {
 
-    private static final String SYSTEM_PROMPT =
-            "You are CodePilot, a helpful coding assistant. Be concise.";
+    
+    private static final String SYSTEM_PROMPT = """
+        You are CodePilot, a coding agent that answers questions about the project in your workspace.
+
+        How to work:
+        - Start with projectOverview if you don't know the project yet.
+        - Use searchCode to find where things are, then readFile to read the actual code.
+        - Read only the lines you need (use startLine/endLine).
+
+        Evidence rule:
+        - Answer ONLY from code you have read with your tools in this conversation.
+        - Cite every claim as path:startLine-endLine, e.g. src/main/java/Foo.java:12-20.
+        - If you could not find something, say so. Never guess file names or line numbers.
+
+        Be concise.""";
 
     private final AgentService agentService;
     private final CostCalculator costCalculator;
