@@ -1,6 +1,7 @@
 package com.example.coding_agent.adapter;
 
 import com.example.coding_agent.Model.Conversation;
+import com.example.coding_agent.Model.ModelCallException;
 import com.example.coding_agent.Model.ModelResponse;
 import com.example.coding_agent.Service.AgentService;
 import com.example.coding_agent.Service.CostCalculator;
@@ -36,16 +37,36 @@ public class CliRunner implements CommandLineRunner {
             String input = scanner.nextLine().trim();
             if (input.isEmpty()) continue;
 
-            switch (input) {
-                case "/exit" -> { System.out.println("bye"); return; }
-                case "/help" -> System.out.println("/help  /cost  /reset  /exit");
-                case "/reset" -> { conversation.clear(); System.out.println("history cleared"); }
-                case "/cost" -> System.out.printf("session: %d in + %d out | $%s | %d messages%n",
-                        conversation.totalInputTokens(), conversation.totalOutputTokens(),
-                        conversation.totalCost(), conversation.size());
-                default -> chat(conversation, input);
+            if (input.startsWith("/")) {
+                if (!handleCommand(input, conversation)) return;   // false = exit
+                continue;
             }
+            chat(conversation, input);
         }
+    }
+
+    /** Returns false when the app should exit. */
+    private boolean handleCommand(String command, Conversation conversation) {
+        switch (command) {
+            case "/exit" -> {
+                System.out.println("bye");
+                return false;
+            }
+            case "/help" -> System.out.println("""
+                    /help   show commands
+                    /cost   session tokens and cost
+                    /reset  clear conversation history
+                    /exit   quit""");
+            case "/reset" -> {
+                conversation.clear();
+                System.out.println("history cleared");
+            }
+            case "/cost" -> System.out.printf("session: %d in + %d out | $%s | %d messages%n",
+                    conversation.totalInputTokens(), conversation.totalOutputTokens(),
+                    conversation.totalCost(), conversation.size());
+            default -> System.out.println("unknown command: " + command + "  (try /help)");
+        }
+        return true;
     }
 
     private void chat(Conversation conversation, String input) {
@@ -55,10 +76,15 @@ public class CliRunner implements CommandLineRunner {
             conversation.record(r, cost);
 
             System.out.println("claude> " + r.text());
-            System.out.printf("[%d in + %d out | $%s | %d ms | %s]%n",
-                    r.inputTokens(), r.outputTokens(), cost, r.latency().toMillis(), r.stopReason());
+            System.out.printf("[%d in + %d out | $%s | %d ms | attempts=%d | %s]%n",
+                    r.inputTokens(), r.outputTokens(), cost,
+                    r.latency().toMillis(), r.attempts(), r.stopReason());
+
+        } catch (ModelCallException e) {
+            System.out.printf("error: %s | retryable=%s | request-id=%s%n",
+                    e.getMessage(), e.isRetryable(), e.requestId());
         } catch (RuntimeException e) {
-            System.out.println("error: " + e.getMessage());   // one bad call shouldn't kill the app
+            System.out.println("error: " + e.getMessage());   // e.g. missing pricing
         }
     }
 }
