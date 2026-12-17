@@ -3,6 +3,8 @@ package com.example.coding_agent.Service;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.stereotype.Component;
+
+import com.example.coding_agent.Model.Conversation;
 import com.example.coding_agent.Model.ModelResponse;
 import java.time.Duration;
 import org.springframework.ai.chat.model.Generation;
@@ -39,23 +41,30 @@ public class AgentService {
     }
 
     /** Calls Claude once and returns our own ModelResponse. */
-    public ModelResponse call(String systemPrompt, String userMessage) {
-        long start = System.nanoTime();
+    public ModelResponse call(String systemPrompt, Conversation conversation, String userMessage) {
+    conversation.addUser(userMessage);
+    long start = System.nanoTime();
 
-        ChatResponse raw = chatClient.prompt()
+    ChatResponse raw;
+    try {
+        raw = chatClient.prompt()
                 .system(systemPrompt)
-                .user(userMessage)
+                .messages(conversation.messages())   // full history, not just the last message
                 .call()
                 .chatResponse();
+    } catch (RuntimeException e) {
+        conversation.removeLast();   // failed call: don't keep an unanswered user message
+        throw e;
+    }
 
-        System.out.println("Claude raw response: " + raw);
+    Duration latency = Duration.ofNanos(System.nanoTime() - start);
+    ModelResponse response = toModelResponse(raw, latency);
 
-        Duration latency = Duration.ofNanos(System.nanoTime() - start);
-        return toModelResponse(raw, latency);
-
-
-   
- }
+    if (response.text() != null && !response.text().isBlank()) {
+        conversation.addAssistant(response.text());
+    }
+    return response;
+   }
 }
 
 
