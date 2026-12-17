@@ -5,10 +5,14 @@ import com.example.coding_agent.Model.ModelCallException;
 import com.example.coding_agent.Model.ModelResponse;
 import com.example.coding_agent.Service.AgentService;
 import com.example.coding_agent.Service.CostCalculator;
+import com.example.coding_agent.tools.Tool;
+import com.example.coding_agent.tools.ToolRegistry;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Scanner;
 
 @Component
@@ -19,10 +23,12 @@ public class CliRunner implements CommandLineRunner {
 
     private final AgentService agentService;
     private final CostCalculator costCalculator;
+    private final ToolRegistry toolRegistry;
 
-    public CliRunner(AgentService agentService, CostCalculator costCalculator) {
+    public CliRunner(AgentService agentService, CostCalculator costCalculator, ToolRegistry toolRegistry) {
         this.agentService = agentService;
         this.costCalculator = costCalculator;
+        this.toolRegistry = toolRegistry;
     }
 
     @Override
@@ -47,6 +53,10 @@ public class CliRunner implements CommandLineRunner {
 
     /** Returns false when the app should exit. */
     private boolean handleCommand(String command, Conversation conversation) {
+        if (command.startsWith("/tool")) {
+            runTool(command);
+            return true;
+        }
         switch (command) {
             case "/exit" -> {
                 System.out.println("bye");
@@ -56,6 +66,7 @@ public class CliRunner implements CommandLineRunner {
                     /help   show commands
                     /cost   session tokens and cost
                     /reset  clear conversation history
+                    /tool   run a tool directly, e.g. /tool readFile path=pom.xml startLine=1 endLine=20
                     /exit   quit""");
             case "/reset" -> {
                 conversation.clear();
@@ -67,6 +78,22 @@ public class CliRunner implements CommandLineRunner {
             default -> System.out.println("unknown command: " + command + "  (try /help)");
         }
         return true;
+    }
+
+    /** /tool readFile path=pom.xml startLine=1 endLine=20  ->  runs a tool directly, no LLM, no cost. */
+    private void runTool(String command) {
+        String[] parts = command.trim().split("\\s+");
+        if (parts.length < 2) {
+            System.out.println("usage: /tool <name> key=value ...   tools: "
+                    + toolRegistry.all().stream().map(Tool::name).toList());
+            return;
+        }
+        Map<String, Object> args = new HashMap<>();
+        for (int i = 2; i < parts.length; i++) {
+            String[] kv = parts[i].split("=", 2);
+            if (kv.length == 2) args.put(kv[0], kv[1]);
+        }
+        System.out.println(toolRegistry.execute(parts[1], args));
     }
 
     private void chat(Conversation conversation, String input) {
@@ -84,7 +111,7 @@ public class CliRunner implements CommandLineRunner {
             System.out.printf("error: %s | retryable=%s | request-id=%s%n",
                     e.getMessage(), e.isRetryable(), e.requestId());
         } catch (RuntimeException e) {
-            System.out.println("error: " + e.getMessage());   // e.g. missing pricing
+            System.out.println("error: " + e.getMessage());
         }
     }
 }
